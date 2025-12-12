@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Travel Partner — Seasonal Route & Guide</title>
+  <meta name="description" content="AI-powered seasonal travel guide: suggestions, route stops, photos, food, stays, filters, maps and full itinerary." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <!-- Leaflet CSS (2D map fallback) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-sA+e2kK7f6rbxk1kz1f2z4v0zqv6wQm0b3g2g9FhYw8=" crossorigin=""/>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#4f46e5; --accent-2:#06b6d4; --glass:rgba(255,255,255,0.04);
+      --radius:14px; --max-width:1200px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071027 0%, #071827 60%);font-family:'Inter',system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;color:#E6EEF6}
+    .container{max-width:var(--max-width);margin:28px auto;padding:24px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+    h1{font-size:20px;margin:0}
+    p.lead{color:var(--muted);margin:0 0 0 6px;font-size:13px}
+
+    .grid{display:grid;grid-template-columns:360px 1fr;gap:18px}
+
+    /* Left panel */
+    .panel{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:16px;border-radius:12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    .field{margin-bottom:12px}
+    input,select,button{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    .btn{background:linear-gradient(90deg,var(--accent),var(--accent-2));border:none;color:white;padding:10px 12px;cursor:pointer;font-weight:700}
+    .small{font-size:12px;color:var(--muted)}
+    .chips{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{background:var(--glass);padding:6px 10px;border-radius:999px;font-size:13px;cursor:pointer}
+
+    /* Right content */
+    .content{display:flex;flex-direction:column;gap:14px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:14px;border-radius:12px}
+    .hero{display:flex;gap:14px;align-items:center}
+    .hero-left{flex:1}
+    .hero-right{width:260px}
+    .suggestions{display:flex;gap:10px;flex-wrap:wrap}
+    .destination{min-width:160px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);cursor:pointer}
+
+    /* Results layout */
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .places{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .place-card{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:10px;padding:10px}
+    .place-card img{width:100%;height:120px;object-fit:cover;border-radius:8px}
+    .tag{font-size:12px;color:var(--muted)}
+
+    /* Gallery */
+    .gallery{display:grid;grid-template-columns:1fr 160px;gap:10px}
+    .gallery img{width:100%;height:100%;object-fit:cover;border-radius:10px}
+
+    /* Filters */
+    .filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .filter{padding:8px 10px;background:rgba(255,255,255,0.02);border-radius:8px}
+
+    /* Map area */
+    #map{height:380px;border-radius:10px}
+
+    /* Itinerary */
+    .itinerary{display:flex;flex-direction:column;gap:8px}
+    .it-day{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px}
+
+    footer{margin-top:20px;text-align:center;color:var(--muted);font-size:13px}
+
+    @media (max-width:980px){.grid{grid-template-columns:1fr}.hero-right{display:none}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">AI</div>
+        <div>
+          <h1>AI Travel Partner</h1>
+          <p class="lead">Seasonal travel guide • Route planning • Photos • Food • Budgeting</p>
+        </div>
+      </div>
+      <div class="small">Project: Innovation & Design Thinking — Demo</div>
+    </header>
+
+    <main class="grid">
+      <aside class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <strong>Plan a Trip</strong>
+          <span class="small">AI-assisted</span>
+        </div>
+
+        <div class="field">
+          <label>Start location</label>
+          <input id="start" placeholder="Enter start city or coordinates" value="Janakpur" />
+        </div>
+        <div class="field">
+          <label>Destination (optional)</label>
+          <input id="destinationInput" placeholder="Leave blank to get suggestions" />
+        </div>
+        <div class="field">
+          <label>Travel season / date</label>
+          <input id="date" type="date" />
+        </div>
+        <div class="field">
+          <label>Mindset</label>
+          <div class="chips" id="mindsetChips">
+            <div class="chip" data-val="adventure">Adventure</div>
+            <div class="chip" data-val="relax">Relax</div>
+            <div class="chip" data-val="culture">Cultural</div>
+            <div class="chip" data-val="budget">Budget</div>
+            <div class="chip" data-val="luxury">Luxury</div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Travel mode</label>
+          <select id="mode">
+            <option value="car">Car</option>
+            <option value="train">Train</option>
+            <option value="bus">Bus</option>
+            <option value="bike">Bike</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="suggestBtn">Suggest destinations</button>
+          <button class="btn" id="buildBtn" style="background:transparent;border:1px solid rgba(255,255,255,0.06)">Build trip</button>
+        </div>
+
+        <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0">
+        <div class="small" style="margin-bottom:6px">Map options</div>
+        <div style="display:flex;gap:8px;margin-bottom:8px">
+          <button id="map2d" class="filter">2D Map</button>
+          <button id="map3d" class="filter">3D Map (Mapbox)</button>
+          <button id="downloadRoute" class="filter">Download route (JSON)</button>
+        </div>
+        <div class="small">Offline note: you can download the route and images to use offline. For full 3D map replace MAPBOX_TOKEN in code.</div>
+      </aside>
+
+      <section class="content">
+        <div class="card hero">
+          <div class="hero-left">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <h2 id="heroTitle">Plan your journey — AI travel partner</h2>
+                <div class="tag" id="heroSubtitle">Enter your start location, season and mindset to get tailored suggestions.</div>
+              </div>
+              <div style="text-align:right">
+                <div class="small">Estimated budget</div>
+                <div style="font-weight:800;font-size:18px" id="estBudget">—</div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px">
+              <div class="suggestions" id="suggestions"></div>
+            </div>
+          </div>
+
+          <div class="hero-right">
+            <div class="card" style="padding:10px">
+              <div style="font-weight:700">Quick filters</div>
+              <div class="filters" style="margin-top:8px">
+                <div class="filter" data-filter="distance">Distance</div>
+                <div class="filter" data-filter="affordable">Affordability</div>
+                <div class="filter" data-filter="popular">Popular</div>
+                <div class="filter" data-filter="ratings">Ratings</div>
+              </div>
+              <div style="margin-top:8px">
+                <div class="small">Hostel amenities (click to filter)</div>
+                <div class="chips" id="amenChips" style="margin-top:6px">
+                  <div class="chip" data-amen="wifi">Free Wi‑Fi</div>
+                  <div class="chip" data-amen="parking">Parking</div>
+                  <div class="chip" data-amen="breakfast">Paid breakfast</div>
+                  <div class="chip" data-amen="play">Playing area</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="resultsCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong>Results & Route</strong>
+            <div class="small">Choose a destination to expand details</div>
+          </div>
+
+          <div id="results">
+            <!-- dynamic content -->
+            <div class="row">
+              <div class="col">
+                <div class="places" id="placesGrid"></div>
+              </div>
+              <div style="width:420px">
+                <div class="card" style="margin-bottom:10px">
+                  <div style="font-weight:700;margin-bottom:6px">Gallery & Route</div>
+                  <div class="gallery" id="gallery">
+                    <div style="display:grid;grid-template-rows:1fr 1fr;gap:10px">
+                      <img id="galleryMain" src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=789" alt="main">
+                      <img id="gallerySecondary" src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=123" alt="sec">
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                      <div style="font-weight:700">Map</div>
+                      <div id="map"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div style="font-weight:700;margin-bottom:6px">Accommodation & Food</div>
+                  <div id="staysList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px">
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <strong>Itinerary</strong>
+                  <div class="small">Day-by-day plan</div>
+                </div>
+                <div class="itinerary" id="itinerary"></div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px">
+              <div class="card">
+                <strong>Budget breakdown</strong>
+                <div id="budgetBreakdown" style="margin-top:8px;color:var(--muted)"></div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px">
+              <div class="card">
+                <strong>User reviews & tips</strong>
+                <div id="reviews" style="margin-top:8px"></div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <footer>Built as a demo — extend with real APIs (Places, Maps, Photos) for production.</footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-o9N1j8kQ2Q4Y5v8v0v4bY3YQ3ZQ3YQ3ZQ3YQ3ZQ3YQ=" crossorigin=""></script>
+  <!-- Mapbox GL (optional for 3D) loaded dynamically if token provided -->
+
+  <script>
+    /*
+      Demo single-file app. For production, replace mock data with real APIs:
+      - Places API (Google Places, Foursquare)
+      - Mapbox / MapTiler for 3D maps
+      - Photo API (Unsplash) or store assets
+      NOTE: To enable 3D map, set MAPBOX_TOKEN below.
+    */
+
+    const MAPBOX_TOKEN = ''; // <-- OPTIONAL: paste your Mapbox public token if you want 3D map capability
+
+    // Mock database of destinations keyed by season and mindset
+    const MOCK = {
+      winter: [
+        {id:'pokhara', name:'Pokhara, Nepal', desc:'Lakeside, mountain views', lat:28.2096, lng:83.9856, imgs:[
+          'https://images.unsplash.com/photo-1505765058292-6b5b6b8b6f4f?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=1',
+          'https://images.unsplash.com/photo-1491553895911-0055eca6402d?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=2'
+        ]},
+        {id:'nagarkot', name:'Nagarkot, Nepal', desc:'Sunrise Himalayan viewpoint', lat:27.7047, lng:85.4328, imgs:[
+          'https://images.unsplash.com/photo-1549880338-65ddcdfd017b?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=3'
+        ]}
+      ],
+      summer:[
+        {id:'chitwan', name:'Chitwan National Park', desc:'Wildlife & safaris', lat:27.5294, lng:84.3542, imgs:[
+          'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=4'
+        ]},
+        {id:'lumbini', name:'Lumbini', desc:'Cultural pilgrimage site', lat:27.4894, lng:83.2753, imgs:[
+          'https://images.unsplash.com/photo-1505765058292-6b5b6b8b6f4f?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=5'
+        ]}
+      ],
+      autumn:[
+        {id:'jomsom', name:'Jomsom', desc:'High-altitude trail & views', lat:28.7867, lng:83.7294, imgs:[
+          'https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=6'
+        ]}
+      ],
+      spring:[
+        {id:'ilam', name:'Ilam', desc:'Tea gardens & hills', lat:26.9011, lng:88.8286, imgs:[
+          'https://images.unsplash.com/photo-1470162441104-3a9a04d1e3b8?q=80&w=1400&auto=format&fit=crop&ixlib=rb-4.0.3&s=7'
+        ]}
+      ]
+    };
+
+    // small helper functions
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    // init
+    document.addEventListener('DOMContentLoaded', ()=>{
+      // set default date to tomorrow
+      const d = new Date(); d.setDate(d.getDate()+1); $('#date').value = d.toISOString().slice(0,10);
+      // mindset chips
+      $$('#mindsetChips .chip').forEach(c=>c.addEventListener('click',()=>{
+        $$('#mindsetChips .chip').forEach(x=>x.classList.remove('active'));
+        c.classList.add('active');
+      }))
+
+      $$('#amenChips .chip').forEach(c=>c.addEventListener('click',()=>c.classList.toggle('active')))
+
+      $('#suggestBtn').addEventListener('click', handleSuggest)
+      $('#buildBtn').addEventListener('click', handleBuild)
+      $('#map2d').addEventListener('click', ()=>toggleMap('2d'))
+      $('#map3d').addEventListener('click', ()=>toggleMap('3d'))
+      $('#downloadRoute').addEventListener('click', downloadRouteJSON)
+
+      renderInitialSuggestions();
+      initMap();
+    })
+
+    function guessSeason(dateStr){
+      if(!dateStr) return 'spring';
+      const d = new Date(dateStr);
+      const m = d.getMonth()+1;
+      if([12,1,2].includes(m)) return 'winter';
+      if([3,4,5].includes(m)) return 'spring';
+      if([6,7,8].includes(m)) return 'summer';
+      return 'autumn';
+    }
+
+    function handleSuggest(){
+      const date = $('#date').value; const season = guessSeason(date);
+      const mindset = $$('#mindsetChips .chip.active')[0]?.dataset.val || 'relax';
+      const list = MOCK[season] || [];
+      $('#heroTitle').textContent = `Top ${season} picks — mindset: ${mindset}`;
+      const el = $('#suggestions'); el.innerHTML='';
+      list.forEach(item=>{
+        const d = document.createElement('div'); d.className='destination'; d.innerHTML = `<strong>${item.name}</strong><div class="tag">${item.desc}</div>`;
+        d.addEventListener('click', ()=>selectDestination(item));
+        el.appendChild(d);
+      })
+    }
+
+    function renderInitialSuggestions(){
+      // show some general suggestions (merge all)
+      const all = [].concat(...Object.values(MOCK));
+      const el = $('#suggestions'); el.innerHTML='';
+      all.slice(0,6).forEach(item=>{
+        const d = document.createElement('div'); d.className='destination'; d.innerHTML = `<strong>${item.name}</strong><div class="tag">${item.desc}</div>`;
+        d.addEventListener('click', ()=>selectDestination(item));
+        el.appendChild(d);
+      })
+    }
+
+    let selectedDestination = null;
+    function selectDestination(dest){
+      selectedDestination = dest;
+      // show places along route (mocked as few stops)
+      $('#heroSubtitle').textContent = `Destination selected: ${dest.name}`;
+      $('#galleryMain').src = dest.imgs?.[0] || $('#galleryMain').src;
+      $('#gallerySecondary').src = dest.imgs?.[1] || $('#gallerySecondary').src;
+
+      // generate mock route stops between start and destination
+      const start = $('#start').value || 'Start';
+      const stops = generateRouteStops(dest);
+      renderPlaces(stops);
+      renderStaysAndFood(dest);
+      renderItinerary(stops);
+      renderBudget(stops);
+      renderReviews(dest);
+      // center map
+      if(map) setMapView(dest.lat,dest.lng);
+    }
+
+    function generateRouteStops(dest){
+      // create 4-6 mock stops roughly between coordinates
+      const stops = [];
+      for(let i=1;i<=5;i++){
+        const frac = i/6;
+        const lat = dest.lat - (Math.random()*0.5*frac);
+        const lng = dest.lng - (Math.random()*0.8*frac);
+        stops.push({id:dest.id+"-s"+i, name:`Stop ${i} near ${dest.name.split(',')[0]}`, lat, lng, photo:`https://images.unsplash.com/photo-1${Math.floor(Math.random()*100)}?q=80&w=800&auto=format&fit=crop`})
+      }
+      return stops;
+    }
+
+    function renderPlaces(stops){
+      const grid = $('#placesGrid'); grid.innerHTML='';
+      stops.forEach(s=>{
+        const c = document.createElement('div'); c.className='place-card';
+        c.innerHTML = `
+          <img src="https://source.unsplash.com/collection/190727/800x600?sig=${Math.floor(Math.random()*1000)}" alt="${s.name}">
+          <div style="margin-top:8px"><strong>${s.name}</strong></div>
+          <div class="tag">Approx. stop • Great for selfies</div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px">
+            <div class="small">${(Math.random()*40+5).toFixed(0)} km</div>
+            <div style="font-weight:700">⭐ ${(Math.random()*1.5+3.5).toFixed(1)}</div>
+          </div>
+        `;
+        c.addEventListener('click', ()=>showPlaceDetails(s));
+        grid.appendChild(c);
+      })
+    }
+
+    function showPlaceDetails(s){
+      $('#galleryMain').src = 'https://source.unsplash.com/800x600/?landscape,' + encodeURIComponent(s.name);
+      $('#gallerySecondary').src = 'https://source.unsplash.com/400x300/?selfie,' + encodeURIComponent(s.name);
+      if(map) setMapView(s.lat,s.lng,14);
+    }
+
+    function renderStaysAndFood(dest){
+      const list = $('#staysList'); list.innerHTML='';
+      const hotels = [
+        {name:`Budget Hostel ${dest.name.split(',')[0]}`, price:15, rating:3.9, amenities:['wifi','parking']},
+        {name:`Comfort Inn ${dest.name.split(',')[0]}`, price:45, rating:4.3, amenities:['wifi','parking','breakfast']},
+        {name:`Luxury Resort ${dest.name.split(',')[0]}`, price:120, rating:4.8, amenities:['wifi','parking','breakfast','play']}
+      ];
+      const foods = [
+        {name:'Local Thali', desc:'A plate of regional specialities'},
+        {name:'Street Snacks', desc:'Famous street food bites'},
+        {name:'Dessert Special', desc:'Locally made sweet item'}
+      ];
+      hotels.forEach(h=>{
+        const el = document.createElement('div'); el.style.padding='8px'; el.style.borderBottom='1px solid rgba(255,255,255,0.02)';
+        el.innerHTML = `<div style="display:flex;justify-content:space-between"><div><strong>${h.name}</strong><div class='small'>${h.amenities.join(', ')}</div></div><div style='text-align:right'><div style='font-weight:700'>₹ ${h.price}</div><div class='small'>⭐ ${h.rating}</div></div></div>`;
+        list.appendChild(el);
+      })
+      const fdiv = document.createElement('div'); fdiv.style.marginTop='8px'; fdiv.innerHTML=`<div style='font-weight:700;margin-bottom:6px'>Famous food</div>`;
+      foods.forEach(f=>{ fdiv.innerHTML += `<div class='small' style='margin-bottom:6px'><strong>${f.name}:</strong> ${f.desc}</div>` });
+      list.appendChild(fdiv);
+    }
+
+    function renderItinerary(stops){
+      const it = $('#itinerary'); it.innerHTML='';
+      // naive day split: 1 day per 2 stops
+      const days = Math.max(1, Math.ceil(stops.length/2));
+      for(let d=1; d<=days; d++){
+        const dayStops = stops.slice((d-1)*2, d*2);
+        const el = document.createElement('div'); el.className='it-day';
+        el.innerHTML = `<div style='font-weight:700'>Day ${d}</div><div class='small'>${dayStops.map(s=>s.name).join(' → ')}</div><div style='margin-top:6px' class='small'>Recommended break: 30–60 minutes at scenic stops. Safety: keep valuables secure.</div>`;
+        it.appendChild(el);
+      }
+    }
+
+    function renderBudget(stops){
+      // simple mock budget
+      const travelCost = (stops.length * 40) + (Math.random()*100);
+      const stayCost = (stops.length * 25) + 80;
+      const foodCost = 200; const misc = 50;
+      const total = Math.round(travelCost + stayCost + foodCost + misc);
+      $('#estBudget').textContent = `₹ ${total}`;
+      $('#budgetBreakdown').innerHTML = `Travel: ₹ ${Math.round(travelCost)} • Stay: ₹ ${Math.round(stayCost)} • Food: ₹ ${foodCost} • Misc: ₹ ${misc}`;
+    }
+
+    function renderReviews(dest){
+      const r = $('#reviews'); r.innerHTML='';
+      const users = ['Asha','Ramesh','Priya','Sandeep'];
+      for(let i=0;i<3;i++){
+        const u = users[i];
+        const el = document.createElement('div'); el.style.padding='8px'; el.style.borderBottom='1px solid rgba(255,255,255,0.02)';
+        el.innerHTML = `<div style='display:flex;justify-content:space-between'><div><strong>${u}</strong><div class='small'>Visited recently</div></div><div style='font-weight:700'>⭐ ${(3.5+Math.random()*1.5).toFixed(1)}</div></div><div class='small' style='margin-top:6px'>Great stop, clean facilities and friendly hosts. Recommended for families.</div>`;
+        r.appendChild(el);
+      }
+    }
+
+    // Map implementation (Leaflet fallback)
+    let map, mapLayer, routeLayer;
+    function initMap(){
+      try{
+        map = L.map('map', {dragging:true,scrollWheelZoom:false}).setView([27.7,85.3],7);
+        mapLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(map);
+        routeLayer = L.layerGroup().addTo(map);
+      }catch(e){console.warn('Map init failed', e)}
+    }
+    function setMapView(lat,lng,zoom=10){ if(!map) return; map.setView([lat,lng], zoom); routeLayer.clearLayers(); L.marker([lat,lng]).addTo(routeLayer);
+      // add mock route if destination selected
+      if(selectedDestination){
+        const coords = [[selectedDestination.lat, selectedDestination.lng]];
+        // small polyline for demo
+        for(let i=0;i<4;i++) coords.push([selectedDestination.lat - i*0.1, selectedDestination.lng - i*0.15]);
+        L.polyline(coords, {color:'#4f46e5'}).addTo(routeLayer);
+      }
+    }
+
+    function toggleMap(mode){
+      if(mode==='3d'){
+        if(!MAPBOX_TOKEN){ alert('No Mapbox token set in code. Set MAPBOX_TOKEN to enable 3D.'); return; }
+        // dynamically load mapbox-gl and show message (full 3D integration requires additional setup)
+        if(typeof mapboxgl === 'undefined'){
+          const s = document.createElement('script'); s.src='https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js';
+          s.onload = ()=>{openMapbox3D()}; document.head.appendChild(s);
+          const css = document.createElement('link'); css.rel='stylesheet'; css.href='https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css'; document.head.appendChild(css);
+        } else openMapbox3D();
+      } else {
+        // 2d — ensure Leaflet visible
+        document.getElementById('map').style.height='380px'; if(map) map.invalidateSize();
+      }
+    }
+
+    function openMapbox3D(){
+      if(!MAPBOX_TOKEN) return;
+      try{
+        // replace map container with Mapbox GL map
+        document.getElementById('map').innerHTML=''; document.getElementById('map').style.height='420px';
+        mapboxgl.accessToken = MAPBOX_TOKEN;
+        const mb = new mapboxgl.Map({container:'map',style:'mapbox://styles/mapbox/outdoors-v12',center:[85.3,27.7],zoom:7,projection:'globe'});
+        mb.on('load', ()=>{ mb.setTerrain({source:'mapbox-dem',exaggeration:1.2}); });
+        // Note: a production version would add route layers, offline tiles, and credentials handling.
+      }catch(e){console.warn(e)}
+    }
+
+    // download mock route
+    function downloadRouteJSON(){
+      if(!selectedDestination){ alert('Select a destination first.'); return; }
+      const stops = generateRouteStops(selectedDestination);
+      const route = {from:$('#start').value, destination:selectedDestination.name, date:$('#date').value, stops, mode:$('#mode').value};
+      const blob = new Blob([JSON.stringify(route,null,2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download = (selectedDestination.id || 'route') + '.json'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // Build trip (full flow)
+    function handleBuild(){
+      // if user typed a destination, try to pick that else suggest
+      const destInput = $('#destinationInput').value.trim();
+      if(destInput){
+        // try find in mock
+        const all = [].concat(...Object.values(MOCK));
+        const found = all.find(x=>x.name.toLowerCase().includes(destInput.toLowerCase()));
+        if(found) return selectDestination(found);
+        alert('Destination not found in demo dataset — choose from suggestions.');
+        return;
+      }
+      // if no dest, take first suggestion for season
+      const season = guessSeason($('#date').value); const pick = (MOCK[season] || [])[0]; if(pick) selectDestination(pick);
+    }
+
+  </script>
+</body>
+</html>
